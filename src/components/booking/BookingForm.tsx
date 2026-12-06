@@ -6,6 +6,7 @@ import { useLocale } from 'next-intl';
 import { toast } from 'sonner';
 import { Turnstile, TURNSTILE_SITE_KEY, type TurnstileHandle } from '@/components/ui/Turnstile';
 import { useBookingForm } from '@/hooks/useBookingForm';
+import { useFormToken } from '@/hooks/useFormToken';
 import { getPublishedServices } from '@/data/services';
 
 export function BookingForm() {
@@ -19,6 +20,7 @@ export function BookingForm() {
   );
   const [turnstileToken, setTurnstileToken] = useState('');
   const turnstileRef = useRef<TurnstileHandle>(null);
+  const formToken = useFormToken();
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -36,6 +38,7 @@ export function BookingForm() {
       message: formData.get('message') as string,
       _gotcha: formData.get('_gotcha') as string,
       turnstileToken,
+      formToken,
     };
     const ok = await submitForm(data);
     // Tokens are single-use: get a fresh one so the user can retry.

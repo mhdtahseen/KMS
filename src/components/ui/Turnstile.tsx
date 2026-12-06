@@ -74,6 +74,7 @@ export const Turnstile = forwardRef<TurnstileHandle, Props>(function Turnstile(
         if (cancelled || !container.current || !window.turnstile) return;
         widgetId.current = window.turnstile.render(container.current, {
           sitekey: TURNSTILE_SITE_KEY,
+          action: 'contact', // checked on the server
           theme: 'dark',
           language: locale === 'ar' ? 'ar' : 'en',
           callback: (t: string) => onTokenRef.current(t),

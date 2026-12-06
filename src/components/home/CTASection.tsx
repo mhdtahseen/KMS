@@ -7,6 +7,7 @@ import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { toast } from 'sonner';
 import { getPublishedCountries } from '@/data/countries';
+import { useFormToken } from '@/hooks/useFormToken';
 import { Turnstile, TURNSTILE_SITE_KEY, type TurnstileHandle } from '@/components/ui/Turnstile';
 
 export function CTASection() {
@@ -18,6 +19,7 @@ export function CTASection() {
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [turnstileToken, setTurnstileToken] = useState('');
   const turnstileRef = useRef<TurnstileHandle>(null);
+  const formToken = useFormToken();
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -46,10 +48,12 @@ export function CTASection() {
         body: JSON.stringify({
           fullName: fd.get('fullName'),
           email: fd.get('email'),
+          phone: fd.get('phone'),
           destination: fd.get('destination'),
           message: fd.get('message'),
           _gotcha: gotcha,
           turnstileToken,
+          formToken,
           locale,
         }),
       });
@@ -170,18 +174,24 @@ export function CTASection() {
                 </div>
               </div>
 
-              <div>
-                <label htmlFor="cta-destination" className="field-label">{tForm('destination')}</label>
-                <div className="relative">
-                  <select id="cta-destination" name="destination" className="field appearance-none cursor-pointer pe-12" defaultValue="">
-                    <option value="" disabled hidden>{tForm('destinationPlaceholder')}</option>
-                    {getPublishedCountries(locale).map((c) => (
-                      <option key={c.slug} value={c.name} className="bg-surface-container-high">
-                        {c.name}
-                      </option>
-                    ))}
-                  </select>
-                  <span className="material-symbols-outlined pointer-events-none absolute end-4 top-1/2 -translate-y-1/2 text-gold-soft" aria-hidden="true">expand_more</span>
+              <div className="grid gap-6 md:grid-cols-2">
+                <div>
+                  <label htmlFor="cta-phone" className="field-label">{tForm('phone')}</label>
+                  <input id="cta-phone" name="phone" required type="tel" autoComplete="tel" placeholder={tForm('phonePlaceholder')} className="field" dir="ltr" />
+                </div>
+                <div>
+                  <label htmlFor="cta-destination" className="field-label">{tForm('destination')}</label>
+                  <div className="relative">
+                    <select id="cta-destination" name="destination" className="field appearance-none cursor-pointer pe-12" defaultValue="">
+                      <option value="" disabled hidden>{tForm('destinationPlaceholder')}</option>
+                      {getPublishedCountries(locale).map((c) => (
+                        <option key={c.slug} value={c.name} className="bg-surface-container-high">
+                          {c.name}
+                        </option>
+                      ))}
+                    </select>
+                    <span className="material-symbols-outlined pointer-events-none absolute end-4 top-1/2 -translate-y-1/2 text-gold-soft" aria-hidden="true">expand_more</span>
+                  </div>
                 </div>
               </div>
 

@@ -7,6 +7,8 @@ import {
 } from '@/lib/email-templates';
 import { verifyTurnstile } from '@/lib/turnstile';
 import { rateLimit, clientIp } from '@/lib/rate-limit';
+import { checkFormToken } from '@/lib/form-token';
+import { parsePhoneNumberFromString } from 'libphonenumber-js/max';
 
 const ALLOWED_SERVICES = [
   'skilled-immigration',
@@ -55,7 +57,7 @@ export async function POST(req: NextRequest) {
   // ── 3. Extract & sanitise fields ──────────────────────────────────────────
   const fullName = sanitize(body.fullName);
   const email = sanitize(body.email, 320);
-  const phone = sanitize(body.phone);
+  const rawPhone = sanitize(body.phone, 40);
   const service = sanitize(body.service);
   const destination = sanitize(body.destination);
   const message = sanitize(body.message, 4000);
@@ -75,10 +77,40 @@ export async function POST(req: NextRequest) {
       { status: 400 }
     );
   }
+  // Phone is required and must be a real number. Without a country code it
+  // is read as a Qatar number.
+  const parsedPhone = rawPhone ? parsePhoneNumberFromString(rawPhone, 'QA') : undefined;
+  if (!parsedPhone || !parsedPhone.isValid()) {
+    return NextResponse.json(
+      {
+        error: rawPhone
+          ? 'Please enter a valid phone number, including the country code (e.g. +974 5500 0000).'
+          : 'A phone number is required.',
+      },
+      { status: 400 }
+    );
+  }
+  const phone = parsedPhone.formatInternational();
   if (service && !ALLOWED_SERVICES.includes(service)) {
     return NextResponse.json(
       { error: 'Invalid service selection' },
       { status: 400 }
+    );
+  }
+
+  // ── 4a. Timing check: the form must have been loaded, at least a few ──────
+  // seconds before it was sent (see lib/form-token.ts).
+  const formCheck = checkFormToken(sanitize(body.formToken, 200));
+  if (formCheck !== 'ok') {
+    console.warn('[contact/route] form token rejected:', formCheck, ip);
+    return NextResponse.json(
+      {
+        error:
+          formCheck === 'expired'
+            ? 'This page has been open for a long time — please refresh it and try again.'
+            : 'Security check failed — please refresh the page and try again.',
+      },
+      { status: 403 }
     );
   }
 

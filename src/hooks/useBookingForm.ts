@@ -11,6 +11,7 @@ export type BookingFormData = {
   message: string;
   _gotcha: string;
   turnstileToken?: string;
+  formToken?: string;
 };
 
 export function useBookingForm(
