@@ -10,6 +10,7 @@ export type BookingFormData = {
   destination: string;
   message: string;
   _gotcha: string;
+  turnstileToken?: string;
 };
 
 export function useBookingForm(
@@ -21,7 +22,8 @@ export function useBookingForm(
   const [submitError, setSubmitError] = useState<string | null>(null);
   const router = useRouter();
 
-  const submitForm = async (data: BookingFormData) => {
+  // Returns true when the submission succeeded.
+  const submitForm = async (data: BookingFormData): Promise<boolean> => {
     setIsSubmitting(true);
     setSubmitError(null);
 
@@ -38,7 +40,7 @@ export function useBookingForm(
           (json as { error?: string }).error ?? errorMessage;
         setSubmitError(message);
         toast.error(message);
-        return;
+        return false;
       }
 
       toast.success(successMessage);
@@ -46,9 +48,11 @@ export function useBookingForm(
       setTimeout(() => {
         router.push(`/${locale}/thank-you`);
       }, 1000);
+      return true;
     } catch {
       setSubmitError(errorMessage);
       toast.error(errorMessage);
+      return false;
     } finally {
       setIsSubmitting(false);
     }

@@ -1,7 +1,10 @@
 'use client';
 
+import { useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { useLocale } from 'next-intl';
+import { toast } from 'sonner';
+import { Turnstile, TURNSTILE_SITE_KEY, type TurnstileHandle } from '@/components/ui/Turnstile';
 import { useBookingForm } from '@/hooks/useBookingForm';
 import { getPublishedServices } from '@/data/services';
 
@@ -14,9 +17,15 @@ export function BookingForm() {
     t('errorToast'),
     locale
   );
+  const [turnstileToken, setTurnstileToken] = useState('');
+  const turnstileRef = useRef<TurnstileHandle>(null);
 
-  const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
+  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    if (TURNSTILE_SITE_KEY && !turnstileToken) {
+      toast.error(t('verifyPending'));
+      return;
+    }
     const formData = new FormData(e.currentTarget);
     const data = {
       fullName: formData.get('fullName') as string,
@@ -26,8 +35,11 @@ export function BookingForm() {
       destination: formData.get('destination') as string,
       message: formData.get('message') as string,
       _gotcha: formData.get('_gotcha') as string,
+      turnstileToken,
     };
-    submitForm(data);
+    const ok = await submitForm(data);
+    // Tokens are single-use: get a fresh one so the user can retry.
+    if (!ok) turnstileRef.current?.reset();
   };
 
   return (
@@ -88,6 +100,10 @@ export function BookingForm() {
           <div className="md:col-span-2">
             <label htmlFor="booking-message" className="field-label">{t('message')}</label>
             <textarea id="booking-message" name="message" rows={4} placeholder={t('messagePlaceholder')} className="field resize-none" />
+          </div>
+
+          <div className="md:col-span-2">
+            <Turnstile ref={turnstileRef} onToken={setTurnstileToken} locale={locale} />
           </div>
 
           <div className="md:col-span-2 pt-2">

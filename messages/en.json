@@ -209,6 +209,7 @@
     "submit": "Request Private Briefing",
     "successToast": "Inquiry Submitted — We'll be in touch shortly.",
     "errorToast": "Something went wrong — please try again or call us directly.",
+    "verifyPending": "Please wait for the security check to finish, then try again.",
     "privacy": "Your data is encrypted under KMS Privacy Shield Protocol",
     "processing": "Processing…"
   },

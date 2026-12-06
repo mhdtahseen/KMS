@@ -1,12 +1,13 @@
 "use client";
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { useLocale } from 'next-intl';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { toast } from 'sonner';
 import { getPublishedCountries } from '@/data/countries';
+import { Turnstile, TURNSTILE_SITE_KEY, type TurnstileHandle } from '@/components/ui/Turnstile';
 
 export function CTASection() {
   const t = useTranslations('home.cta');
@@ -15,10 +16,16 @@ export function CTASection() {
   const router = useRouter();
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const [turnstileToken, setTurnstileToken] = useState('');
+  const turnstileRef = useRef<TurnstileHandle>(null);
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const fd = new FormData(e.currentTarget);
+    if (TURNSTILE_SITE_KEY && !turnstileToken) {
+      toast.error(tForm('verifyPending'));
+      return;
+    }
     setSubmitError(null);
     setIsSubmitting(true);
 
@@ -42,6 +49,7 @@ export function CTASection() {
           destination: fd.get('destination'),
           message: fd.get('message'),
           _gotcha: gotcha,
+          turnstileToken,
           locale,
         }),
       });
@@ -52,6 +60,8 @@ export function CTASection() {
           (json as { error?: string }).error ?? tForm('errorToast');
         setSubmitError(errorMsg);
         toast.error(errorMsg);
+        // Tokens are single-use: get a fresh one so the user can retry.
+        turnstileRef.current?.reset();
         return;
       }
 
@@ -61,6 +71,7 @@ export function CTASection() {
       const errorMsg = tForm('errorToast');
       setSubmitError(errorMsg);
       toast.error(errorMsg);
+      turnstileRef.current?.reset();
     } finally {
       setIsSubmitting(false);
     }
@@ -178,6 +189,8 @@ export function CTASection() {
                 <label htmlFor="cta-message" className="field-label">{tForm('message')}</label>
                 <textarea id="cta-message" name="message" rows={4} placeholder={tForm('messagePlaceholder')} className="field resize-none" />
               </div>
+
+              <Turnstile ref={turnstileRef} onToken={setTurnstileToken} locale={locale} />
 
               <button type="submit" disabled={isSubmitting} className="btn-gold w-full !min-h-[3.75rem]">
                 {isSubmitting ? (

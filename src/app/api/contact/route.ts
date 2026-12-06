@@ -5,6 +5,8 @@ import {
   buildConfirmationEmail,
   type EmailData,
 } from '@/lib/email-templates';
+import { verifyTurnstile } from '@/lib/turnstile';
+import { rateLimit, clientIp } from '@/lib/rate-limit';
 
 const ALLOWED_SERVICES = [
   'skilled-immigration',
@@ -40,6 +42,16 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ success: true });
   }
 
+  // ── 2b. Rate limit per IP: 5 submissions an hour ──────────────────────────
+  const ip = clientIp(req.headers);
+  const ipLimit = await rateLimit(`contact:ip:${ip ?? 'unknown'}`, 5, 60 * 60);
+  if (!ipLimit.allowed) {
+    return NextResponse.json(
+      { error: 'Too many submissions — please try again later or contact us directly.' },
+      { status: 429, headers: { 'Retry-After': String(ipLimit.retryAfterSec) } }
+    );
+  }
+
   // ── 3. Extract & sanitise fields ──────────────────────────────────────────
   const fullName = sanitize(body.fullName);
   const email = sanitize(body.email, 320);
@@ -67,6 +79,29 @@ export async function POST(req: NextRequest) {
     return NextResponse.json(
       { error: 'Invalid service selection' },
       { status: 400 }
+    );
+  }
+
+  // ── 4b. Bot check (Cloudflare Turnstile) ──────────────────────────────────
+  const turnstileToken = sanitize(body.turnstileToken, 4096);
+  if (!(await verifyTurnstile(turnstileToken, ip))) {
+    return NextResponse.json(
+      { error: 'Security check failed — please refresh the page and try again.' },
+      { status: 403 }
+    );
+  }
+
+  // ── 4c. Rate limit per email: 3 a day ─────────────────────────────────────
+  // Stops the form being used to flood one person's inbox with confirmations.
+  const emailLimit = await rateLimit(
+    `contact:email:${email.toLowerCase()}`,
+    3,
+    24 * 60 * 60
+  );
+  if (!emailLimit.allowed) {
+    return NextResponse.json(
+      { error: 'We have already received your inquiry — our team will be in touch shortly.' },
+      { status: 429, headers: { 'Retry-After': String(emailLimit.retryAfterSec) } }
     );
   }
 
