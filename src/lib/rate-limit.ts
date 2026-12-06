@@ -36,22 +36,30 @@ async function upstashHit(
   limit: number,
   windowSec: number
 ): Promise<Result> {
-  // INCR, then set the expiry only on the first hit of the window.
-  const res = await fetch(`${url.replace(/\/$/, '')}/pipeline`, {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify([
-      ['INCR', key],
-      ['EXPIRE', key, String(windowSec), 'NX'],
-      ['TTL', key],
-    ]),
-    signal: AbortSignal.timeout(3000),
-  });
-  if (!res.ok) throw new Error(`Upstash HTTP ${res.status}`);
-  const out = (await res.json()) as { result: number }[];
-  const count = Number(out[0]?.result ?? 0);
-  const ttl = Number(out[2]?.result ?? windowSec);
-  return { allowed: count <= limit, retryAfterSec: ttl > 0 ? ttl : windowSec };
+  const base = url.replace(/\/$/, '');
+  const call = async (commands: (string | number)[][]) => {
+    const res = await fetch(`${base}/pipeline`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify(commands),
+      signal: AbortSignal.timeout(3000),
+    });
+    if (!res.ok) throw new Error(`Upstash HTTP ${res.status}`);
+    const out = (await res.json()) as { result?: number; error?: string }[];
+    const failed = out.find((r) => r.error);
+    if (failed) throw new Error(`Upstash: ${failed.error}`);
+    return out.map((r) => Number(r.result));
+  };
+
+  // INCR + TTL; a TTL of -1 means the key has no expiry yet (first hit of
+  // the window, or an earlier EXPIRE was lost) — set it so the count resets.
+  const [count, ttl] = await call([['INCR', key], ['TTL', key]]);
+  let retryAfterSec = ttl;
+  if (ttl < 0) {
+    await call([['EXPIRE', key, windowSec]]);
+    retryAfterSec = windowSec;
+  }
+  return { allowed: count <= limit, retryAfterSec };
 }
 
 export async function rateLimit(
@@ -59,8 +67,10 @@ export async function rateLimit(
   limit: number,
   windowSec: number
 ): Promise<Result> {
-  const url = process.env.UPSTASH_REDIS_REST_URL;
-  const token = process.env.UPSTASH_REDIS_REST_TOKEN;
+  // Vercel's Upstash integration names these KV_REST_API_*; Upstash's own
+  // console uses UPSTASH_REDIS_REST_*. Accept either.
+  const url = process.env.UPSTASH_REDIS_REST_URL ?? process.env.KV_REST_API_URL;
+  const token = process.env.UPSTASH_REDIS_REST_TOKEN ?? process.env.KV_REST_API_TOKEN;
   if (url && token) {
     try {
       return await upstashHit(url, token, `rl:${key}`, limit, windowSec);
